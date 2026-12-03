@@ -128,6 +128,7 @@ export type PaymentInitializationInfo = {
   activeStudentCount: number;
   minimumPayableAmount: number;
   isFirstTimeSubscription: boolean;
+  isUpgradePayment: boolean;
   isRenewalAllowed: boolean;
   productName: string;
   productCode: string;

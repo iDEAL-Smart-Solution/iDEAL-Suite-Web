@@ -583,6 +583,7 @@ export const usePaymentStore = create<PaymentState>((set, get) => ({
         activeStudentCount: Number(data?.activeStudentCount ?? 0),
         minimumPayableAmount: Number(data?.minimumPayableAmount ?? 0),
         isFirstTimeSubscription: Boolean(data?.isFirstTimeSubscription ?? false),
+        isUpgradePayment: Boolean(data?.isUpgradePayment ?? false),
         isRenewalAllowed: Boolean(data?.isRenewalAllowed ?? true),
         productName: String(data?.productName ?? ""),
         productCode: String(data?.productCode ?? ""),

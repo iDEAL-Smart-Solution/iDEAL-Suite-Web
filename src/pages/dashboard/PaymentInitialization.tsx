@@ -38,6 +38,11 @@ const PaymentInitialization = () => {
     [products, selectedProductId]
   );
   const activeProducts = useMemo(() => products.filter((product) => product.isActive), [products]);
+  const minimumSlots = paymentInitInfo
+    ? paymentInitInfo.isUpgradePayment ? 1
+      : actionParam === "renew" ? Math.max(paymentInitInfo.activeStudentCount, paymentInitInfo.currentPaidSlots)
+        : Math.max(50, paymentInitInfo.activeStudentCount)
+    : 0;
 
   useEffect(() => {
     if (schoolId) {
@@ -79,13 +84,6 @@ const PaymentInitialization = () => {
 
   useEffect(() => {
     const slotValue = Number(slotCount) || 0;
-    const minimumSlots = paymentInitInfo
-      ? actionParam === "renew"
-        ? Math.max(paymentInitInfo.activeStudentCount, paymentInitInfo.currentPaidSlots)
-        : paymentInitInfo.isFirstTimeSubscription
-          ? 50
-          : paymentInitInfo.activeStudentCount
-      : 0;
     const amount = slotValue * (paymentInitInfo?.costPerStudent || 0);
 
     if (amount > 0) {
@@ -96,9 +94,7 @@ const PaymentInitialization = () => {
           setAmountError(
             actionParam === "renew"
               ? `Minimum slot count for renewal is ${minimumSlots}.`
-              : paymentInitInfo.isFirstTimeSubscription
-                ? `For first-time payment, school must purchase minimum 50 student slots. You requested ${slotValue} students. Please increase to at least 50 students.`
-                : `Minimum slot count is ${minimumSlots} for your current active students.`
+              : `Minimum slot count is ${minimumSlots}.`
           );
         } else {
           setAmountError("");
@@ -117,7 +113,7 @@ const PaymentInitialization = () => {
         setAmountError("Please enter a valid number of slots");
       }
     }
-  }, [slotCount, paymentInitInfo, actionParam]);
+  }, [slotCount, paymentInitInfo, actionParam, minimumSlots]);
 
   const handleInitializePayment = async () => {
     if (!user?.schoolId || !paymentInitInfo || !selectedProductId) {
@@ -127,14 +123,9 @@ const PaymentInitialization = () => {
     }
 
     const slotValue = Number(slotCount);
-    const minimumSlots = actionParam === "renew"
-      ? Math.max(paymentInitInfo.activeStudentCount, paymentInitInfo.currentPaidSlots)
-      : paymentInitInfo.isFirstTimeSubscription
-        ? 50
-        : paymentInitInfo.activeStudentCount;
 
-    if (!slotCount || slotValue <= 0) {
-      setAmountError("Please enter a valid number of slots");
+    if (!slotCount || !Number.isInteger(slotValue) || slotValue <= 0) {
+      setAmountError("Please enter a whole number of slots");
       return;
     }
 
@@ -147,9 +138,7 @@ const PaymentInitialization = () => {
       setAmountError(
         actionParam === "renew"
           ? `Minimum slot count for renewal is ${minimumSlots}.`
-          : paymentInitInfo.isFirstTimeSubscription
-            ? `For first-time payment, school must purchase minimum 50 student slots. You requested ${slotValue} students. Please increase to at least 50 students.`
-            : `You must select at least ${minimumSlots} slot(s) for the current active students.`
+          : `You must select at least ${minimumSlots} slot(s).`
       );
       return;
     }
@@ -379,25 +368,21 @@ const PaymentInitialization = () => {
             <div className="space-y-4 border-t border-surface-700 pt-4">
               <div>
                 <label className="block text-sm font-medium text-slate-300 mb-2">
-                  Number of Slots * {paymentInitInfo.isFirstTimeSubscription && <span className="text-yellow-400 text-xs">(Minimum: 50)</span>}
+                  {paymentInitInfo.isUpgradePayment ? "Additional Slots" : "Number of Slots"} *
                 </label>
                 <input
                   type="number"
-                  min={paymentInitInfo.isFirstTimeSubscription ? 50 : paymentInitInfo.activeStudentCount}
+                  min={minimumSlots}
                   step={1}
                   value={slotCount}
                   onChange={(e) => setSlotCount(e.target.value)}
-                  placeholder={
-                    paymentInitInfo.isFirstTimeSubscription
-                      ? "Enter number of slots (minimum 50)"
-                      : `Minimum slots: ${paymentInitInfo.activeStudentCount}`
-                  }
+                  placeholder={`Minimum slots: ${minimumSlots}`}
                   className="w-full px-4 py-3 bg-surface-800 border border-surface-600 rounded-lg text-white placeholder:text-slate-500 focus:outline-none focus:border-brand-400 focus:ring-2 focus:ring-brand-400/20 transition-all"
                 />
                 <p className="text-xs text-slate-500 mt-1">
-                  {paymentInitInfo.isFirstTimeSubscription
-                    ? "First-time subscribers must purchase at least 50 slots. The amount will be calculated automatically."
-                    : `You cannot select fewer than ${paymentInitInfo.activeStudentCount} slot(s). The amount will be calculated automatically.`}
+                  {paymentInitInfo.isUpgradePayment
+                    ? "These slots will be added to your current subscription."
+                    : `You must select at least ${minimumSlots} slot(s).`}
                 </p>
                 {amountError && (
                   <p className="text-red-400 text-sm mt-2">{amountError}</p>
@@ -442,7 +427,9 @@ const PaymentInitialization = () => {
                 I understand that:
                 <ul className="list-disc list-inside mt-2 space-y-1 text-slate-400">
                   <li>
-                    {paymentInitInfo.isFirstTimeSubscription
+                    {paymentInitInfo.isUpgradePayment
+                      ? "The slots purchased will be added to my current subscription"
+                      : paymentInitInfo.isFirstTimeSubscription
                       ? `I am starting a new subscription. I have ${paymentInitInfo.activeStudentCount} registered student(s) and must purchase a minimum of 50 student slots`
                       : "The payment amount cannot be less than the minimum required for my current active students"}
                   </li>
@@ -511,6 +498,8 @@ const PaymentInitialization = () => {
                     ? paymentInitInfo.isRenewalAllowed
                       ? "Renewal is open now. The minimum shown above will be enforced before checkout."
                       : paymentInitInfo.renewalMessage || "Renewal is not available yet."
+                    : paymentInitInfo.isUpgradePayment
+                      ? "Upgrade: Purchase one or more additional slots for your current subscription."
                     : paymentInitInfo.isFirstTimeSubscription
                       ? "First-time subscription: You must purchase at least 50 student slots. You will be redirected to Paystack to complete your payment."
                       : "Renewal: You must pay at least the minimum shown above before Paystack opens."}
