@@ -2,22 +2,58 @@ import { useEffect, useState } from "react";
 import { Search, Plus, Edit, Trash2 } from "lucide-react";
 import { useProductStore } from "../../stores/useProductStore";
 import { useAuthStore } from "../../stores/useAuthStore";
+import { useStudentStore } from "../../stores/useStudentStore";
+import { useSubscriptionStore } from "../../stores/useSubscriptionStore";
 import AddProductModal from "../../components/products/AddProductModal";
 import PageHeader from "../../components/layout/PageHeader";
 
 const ProductsManagement = () => {
   const user = useAuthStore((s) => s.user);
   const { products, isLoading, error, fetchProducts, toggleProductStatus } = useProductStore();
+  const { students, fetchAllStudents } = useStudentStore();
+  const { subscriptionHistory, fetchReportingSubscriptions } = useSubscriptionStore();
   const [searchTerm, setSearchTerm] = useState("");
   const [isAddOpen, setIsAddOpen] = useState(false);
 
   useEffect(() => {
-    if (user?.schoolId) fetchProducts(user.schoolId);
-  }, [user?.schoolId, fetchProducts]);
+    if (user?.role === 4) {
+      void Promise.allSettled([fetchAllStudents(), fetchReportingSubscriptions()]);
+    }
+    if (user?.schoolId) void fetchProducts(user.schoolId);
+  }, [user?.role, user?.schoolId, fetchProducts, fetchAllStudents, fetchReportingSubscriptions]);
 
   const filteredProducts = products.filter((product) =>
     product.productName.toLowerCase().includes(searchTerm.toLowerCase())
   );
+
+  const getProductUsage = (product: (typeof products)[number]) => {
+    const productName = `${product.productName} ${product.productCode}`.toLowerCase();
+    if (productName.includes("cbt")) {
+      return students.filter((student) =>
+        String(student.sourceSystem ?? "").toLowerCase().includes("cbt")
+      ).length;
+    }
+
+    if (productName.includes("portal")) {
+      const now = Date.now();
+      const totalPortalStudentSlots = subscriptionHistory
+        .filter((subscription) => {
+          const matchesPortal =
+            subscription.productId === product.productId ||
+            `${subscription.productName ?? ""} ${subscription.productId ?? ""}`
+              .toLowerCase()
+              .includes("portal");
+          const startsByNow = new Date(subscription.startDate).getTime() <= now;
+          const expiresAfterNow = new Date(subscription.expiryDate).getTime() > now;
+
+          return matchesPortal && startsByNow && expiresAfterNow;
+        })
+        .reduce((total, subscription) => total + (subscription.paidStudentSlots || 0), 0);
+      return totalPortalStudentSlots;
+    }
+
+    return product.usageCount ?? 0;
+  };
 
   return (
     <div className="space-y-6">
@@ -77,7 +113,7 @@ const ProductsManagement = () => {
                       {product.isActive ? "Active" : "Inactive"}
                     </span>
                   </td>
-                  <td className="hidden sm:table-cell px-3 sm:px-6 py-4 text-slate-300">{product.usageCount ?? 0} uses</td>
+                  <td className="hidden sm:table-cell px-3 sm:px-6 py-4 text-slate-300">{getProductUsage(product)} students</td>
                   <td className="px-3 sm:px-6 py-4">
                     <div className="flex flex-wrap items-center gap-2">
                       <button className="p-2 text-brand-400 hover:bg-brand-500/10 rounded transition-colors"><Edit size={16} /></button>

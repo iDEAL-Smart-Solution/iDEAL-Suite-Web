@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Building2, CheckCircle, Users, AlertTriangle, Server, Database, Globe, Layers } from "lucide-react";
+import { Building2, CheckCircle, Users, Server, Database, Globe, Layers } from "lucide-react";
 import { useAuthStore } from "../../stores/useAuthStore";
 import { useSchoolStore } from "../../stores/useSchoolStore";
 import { useStudentStore } from "../../stores/useStudentStore";
@@ -31,7 +31,6 @@ const DevDashboardHome = () => {
     fetchReportingSubscriptions,
   } = useSubscriptionStore();
   const {
-    productEngagementAll,
     error: dashboardError,
     fetchProductEngagementAll,
   } = useDashboardStore();
@@ -77,11 +76,22 @@ const DevDashboardHome = () => {
   ]);
 
   const isLoading = schoolsLoading || studentsLoading || subsLoading;
-  const activeSchools = schools.filter((s) => s.subscriptionStatus === "ACTIVE").length;
-  const totalProductEngagements = productEngagementAll.reduce(
-    (sum, product) => sum + product.usageCount,
-    0
-  );
+  const isPortalProduct = (productName?: string) =>
+    Boolean(productName && productName.toLowerCase().includes("portal"));
+  const hasActivePortalSubscription = (schoolId: string, schoolName: string) =>
+    subscriptionHistory.some((sub) => {
+      const belongsToSchool =
+        sub.schoolId === schoolId || sub.schoolName?.toLowerCase() === schoolName.toLowerCase();
+      return (
+        belongsToSchool &&
+        isPortalProduct(sub.productName) &&
+        sub.status === 1 &&
+        new Date(sub.expiryDate).getTime() > Date.now()
+      );
+    });
+  const activeSchools = schools.filter((school) =>
+    hasActivePortalSubscription(school.id, school.name)
+  ).length;
 
   const resolveSchoolName = (schoolId: string, fallback?: string) => {
     return fallback || schools.find((school) => school.id === schoolId)?.name || schoolId;
@@ -89,7 +99,7 @@ const DevDashboardHome = () => {
 
   const expiringSubscriptions = subscriptionHistory.filter((sub) => {
     const days = Math.ceil((new Date(sub.expiryDate).getTime() - Date.now()) / (1000 * 60 * 60 * 24));
-    return days <= 7 && days >= 0;
+    return isPortalProduct(sub.productName) && sub.status === 1 && days <= 7 && days >= 0;
   });
 
   const getServiceStatus = (isLoadingState: boolean, hasError: string | null): ServiceStatus => {
@@ -121,7 +131,7 @@ const DevDashboardHome = () => {
       name: "Product Engagement",
       status: dashboardError ? "down" : isRefreshingStatus ? "degraded" : "operational",
       icon: <Layers className="w-5 h-5" />,
-      details: dashboardError ? `Issue: ${dashboardError}` : `${productEngagementAll.length} products monitored`,
+      details: dashboardError ? `Issue: ${dashboardError}` : "2 products monitored (CBT, Portal)",
     },
   ];
 
@@ -143,9 +153,9 @@ const DevDashboardHome = () => {
             <MetricCard title="Active Schools" value={activeSchools} icon={<CheckCircle size={24} />} />
             <MetricCard title="Total Students" value={totalStudents} icon={<Users size={24} />} />
             <MetricCard
-              title="Product Engagements"
-              value={totalProductEngagements}
-              icon={<AlertTriangle size={24} />}
+              title="Products Monitored"
+              value={2}
+              icon={<Layers size={24} />}
             />
           </>
         )}
@@ -178,13 +188,17 @@ const DevDashboardHome = () => {
               </thead>
               <tbody className="divide-y divide-surface-700">
                 {schools.slice(0, 5).map((school) => {
-                  // compute status from subscriptionHistory
-                  const subsForSchool = subscriptionHistory.filter((sh) => (sh.schoolId === school.id) || (sh.schoolName === school.name));
+                  const subsForSchool = subscriptionHistory.filter((sub) =>
+                    (sub.schoolId === school.id || sub.schoolName?.toLowerCase() === school.name.toLowerCase()) &&
+                    isPortalProduct(sub.productName)
+                  );
                   const now = Date.now();
-                  const hasActive = subsForSchool.some((s) => new Date(s.expiryDate).getTime() > now);
+                  const hasActive = subsForSchool.some((sub) =>
+                    sub.status === 1 && new Date(sub.expiryDate).getTime() > now
+                  );
                   const expiringSoon = subsForSchool.some((s) => {
                     const days = Math.ceil((new Date(s.expiryDate).getTime() - now) / (1000 * 60 * 60 * 24));
-                    return days <= 7 && days >= 0;
+                    return s.status === 1 && days <= 7 && days >= 0;
                   });
                   const statusLabel = hasActive ? "ACTIVE" : expiringSoon ? "EXPIRING_SOON" : "INACTIVE";
 
